@@ -44,7 +44,7 @@
     src: scripts/
     dest: "{{ goad_root }}\\scripts\\"
 
-- name: Send GOAD's files (picture, IIS page, certificate templates and their module, LAPS policy)
+- name: Send GOAD's files (picture, IIS page, certificate template module, LAPS policy)
   ansible.windows.win_copy:
     src: files/
     dest: "{{ goad_root }}\\files\\"

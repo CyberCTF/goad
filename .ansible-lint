@@ -8,7 +8,6 @@ exclude_paths:
   - .github/
   # The lab's payload (certificate templates, IIS pages): files sent to the machines, not Ansible.
   - ad/files/
-  - ansible/files/
 skip_list:
   # PowerShell one-liners and URLs: breaking them would change the commands.
   - yaml[line-length]

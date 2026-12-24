@@ -33,8 +33,8 @@ Import-Module ADCSTemplate -Force -Verbose:$false
 
 $wanted = @(Get-Entries $Me.vulns_vars.adcs_templates | ForEach-Object { [pscustomobject]@{ Name = $_.Value.template_name; File = $_.Value.template_file } })
 if ($Run.groups -contains 'adcs_customtemplates') {
-    Copy-LabFile "$GoadRoot\files\templates" 'C:\setup'
-    $wanted += @(Get-ChildItem "$GoadRoot\files\templates\*.json" | ForEach-Object { [pscustomobject]@{ Name = $_.BaseName; File = "C:\setup\$($_.Name)" } })
+    Copy-LabFile "$GoadRoot\files\$HostKey\templates" 'C:\setup'
+    $wanted += @(Get-ChildItem "$GoadRoot\files\$HostKey\templates\*.json" | ForEach-Object { [pscustomobject]@{ Name = $_.BaseName; File = "C:\setup\$($_.Name)" } })
 }
 foreach ($t in $wanted) {
     if (Get-ADCSTemplate -DisplayName $t.Name) { Write-Step "template in place: $($t.Name)"; continue }
