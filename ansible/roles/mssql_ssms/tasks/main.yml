@@ -18,11 +18,15 @@
     path: "C:\\Program Files (x86)\\Microsoft SQL Server Management Studio 20"
   register: ssms_installation
 
+# The installer can fail once on a busy disk (1603: a cabinet read as corrupt): three tries.
 - name: Install SSMS
   win_command: c:\setup\mssql\SSMS20_installer.exe /install /quiet /norestart
   register: install_ssmss
   # 3010: installed, a reboot is needed (done below).
-  failed_when: install_ssmss.rc not in [0, 3010]
+  failed_when: install_ssmss.rc | default(-1) not in [0, 3010]
+  until: install_ssmss.rc | default(-1) in [0, 3010]
+  retries: 3
+  delay: 60
   when: not ssms_installation.stat.exists
 
 - name: Reboot after install

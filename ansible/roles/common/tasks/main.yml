@@ -1,3 +1,13 @@
+# Windows gives a service 30 seconds to start. With every machine starting at once on one hard
+# disk, SQL Server and DFSR take longer (event 7009) and stay stopped: three minutes instead, from
+# the next restart (the hostname's) on.
+- name: "Give the services three minutes to start"
+  ansible.windows.win_regedit:
+    path: HKLM:\SYSTEM\CurrentControlSet\Control
+    name: ServicesPipeTimeout
+    data: 180000
+    type: dword
+
 - name: "Force a DNS on the adapter {{nat_adapter}}"
   ansible.windows.win_dns_client:
     adapter_names: "{{nat_adapter}}"

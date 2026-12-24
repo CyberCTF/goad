@@ -35,6 +35,17 @@
     post_reboot_delay: 60
   when: check_domain_controller.changed
 
+# A domain controller doesn't advertise itself until DFSR has shared its SYSVOL: started here if
+# the restart left it stopped.
+- name: Be sure DFSR is started
+  ansible.windows.win_service:
+    name: DFSR
+    state: started
+  register: dfsr
+  until: dfsr is not failed
+  retries: 5
+  delay: 30
+
 # DNSCHANGE
 # - name: "enable interface {{nat_adapter}} after domain joined"
 #   win_shell: netsh interface set interface "{{nat_adapter}}" enable

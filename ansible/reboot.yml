@@ -5,3 +5,30 @@
       win_reboot:
         reboot_timeout: 1000
         post_reboot_delay: 60
+
+    # A lab said to be up has its services up: started here if the restart left them stopped.
+    - name: "Be sure DFSR is started on the domain controllers"
+      ansible.windows.win_service:
+        name: DFSR
+        state: started
+      register: dfsr
+      until: dfsr is not failed
+      retries: 5
+      delay: 30
+      when: "'dc' in group_names"
+
+    - name: "Be sure MSSQL is started"
+      ansible.windows.win_service:
+        name: "{{ mssql_service_name | default('MSSQL$SQLEXPRESS') }}"
+        state: started
+      register: mssql_started
+      until: mssql_started is not failed
+      retries: 5
+      delay: 30
+      when: "'mssql' in group_names"
+
+    - name: "Wait for MSSQL to answer"
+      ansible.windows.win_wait_for:
+        port: 1433
+        timeout: 600
+      when: "'mssql' in group_names"
