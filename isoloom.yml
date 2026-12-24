@@ -1,20 +1,20 @@
 # yaml-language-server: $schema=https://www.isoloom.com/schema/v1.json
 # GOAD (Game of Active Directory, by Orange Cyberdefense): two forests, three domains, five
-# Windows servers. Isoloom builds the machines; GOAD's own playbooks build the lab from a
-# controller. See https://www.isoloom.com
+# Windows servers. Isoloom builds the machines, and a controller it adds builds the lab with
+# ansible/main.yml. See https://www.isoloom.com
 version: 1
 name: goad
 
 networks:
   lab: { cidr: 192.168.56.0/24 }
 
-# Every box only sets up WinRM itself; GOAD's Ansible does the rest from the controller. Said
+# Every box only sets up WinRM itself; the controller does the rest. Said
 # once here (Windows Server 2019, 2 CPUs, 3 GB); a machine's own value wins.
 common:
   os: windows-server@2019
   resources: { cpus: 2, memory_mb: 3000 }
   app:
-    steps: [{ run: vagrant/ConfigureRemotingForAnsible.ps1 }]
+    steps: [{ run: ansible/ConfigureRemotingForAnsible.ps1 }]
 
 groups:
   domain-controllers:
@@ -56,8 +56,8 @@ provision:
   - ansible: ansible/main.yml
     requirements: ansible/requirements_311.yml
     # The lab's own per-host variables (which domain each machine belongs to) and the keyboard layouts.
-    inventory: [ad/GOAD/data/inventory]
-    # What each machine plays in the lab: the groups GOAD's playbooks target.
+    inventory: [ad/data/inventory]
+    # What each machine plays in the lab: the groups the playbook reads.
     groups:
       domain: [dc01, dc02, dc03, srv02, srv03]
       dc: [dc01, dc02, dc03]
@@ -77,21 +77,9 @@ provision:
       no_update: [dc01, dc02, dc03, srv03]
       defender_on: [dc01, dc02, dc03, srv03]
       defender_off: [srv02]
-    # The lab's settings, as GOAD's playbooks read them.
     vars:
-      domain_name: GOAD
       admin_user: administrator
-      add_route: 'no'
-      route_gateway: 192.168.56.1
-      route_network: 10.0.0.0/8
-      enable_http_proxy: 'no'
-      ad_http_proxy: 'http://{{proxy_ip}}:{{proxy_port}}'
-      ad_https_proxy: 'http://{{proxy_ip}}:{{proxy_port}}'
-      force_dns_server: 'no'
-      dns_server: 1.1.1.1
       dns_server_forwarder: 1.1.1.1
-      proxy_ip: 'x.x.x.x'
-      proxy_port: '8080'
 
 message: |
   GOAD is up: kingslanding {{ machines.dc01.addresses.lab }}, winterfell {{ machines.dc02.addresses.lab }},

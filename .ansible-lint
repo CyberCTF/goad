@@ -1,0 +1,13 @@
+---
+# ansible-lint for GOAD's playbook (ansible/). CI runs it (.github/workflows/validate.yml).
+profile: production
+offline: true
+# Collections come from ansible/requirements_311.yml, installed beforehand (CI does).
+exclude_paths:
+  - .isoloom/
+  - .github/
+  # The lab's payload (certificate templates, IIS pages): files sent to the machines, not Ansible.
+  - ad/files/
+skip_list:
+  # PowerShell one-liners and URLs: breaking them would change the commands.
+  - yaml[line-length]

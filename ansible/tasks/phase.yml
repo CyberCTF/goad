@@ -1,0 +1,84 @@
+---
+# One phase script, then the restart it asks for (now, or with a later phase's when
+# goad_restart_now is false). The script runs as an async job on the machine: no WinRM call is held
+# open for its whole length (a dropped one would leave Ansible waiting on a result that never
+# comes). The controller polls every 5 s, showing the phase's last line, and fails at once when
+# the script's process is gone without a result.
+#
+# A machine still busy after a big install (.NET compiling its libraries, on a slow disk) can crash
+# PowerShell itself as a step launches (clr.dll, 0x80131506), with no output at all. That says
+# nothing about the script, and every script can run twice: it is launched again.
+- name: "Start phase {{ goad_phase }}"
+  ansible.windows.win_powershell:
+    script: "& '{{ goad_root }}\\scripts\\{{ goad_phase }}.ps1'"
+  async: "{{ goad_phase_budget | default(3600) }}"
+  poll: 0
+  register: goad_job
+  until: goad_job.ansible_job_id is defined
+  retries: 3
+  delay: 30
+
+- name: "Wait for phase {{ goad_phase }}"
+  ansible.windows.win_powershell:
+    parameters:
+      Jid: "{{ goad_job.ansible_job_id }}"
+      Phase: "{{ goad_phase }}"
+      Root: "{{ goad_root }}"
+    script: |
+      param([string]$Jid, [string]$Phase, [string]$Root)
+      $Ansible.Changed = $false
+      $results = Join-Path $env:USERPROFILE ".ansible_async\$Jid"
+      $job = if (Test-Path -LiteralPath $results) { Get-Content -LiteralPath $results -Raw | ConvertFrom-Json } else { $null }
+      $finished = [bool]($job -and $job.finished)
+      $last = Get-Content -LiteralPath (Join-Path $Root 'provision.log') -Tail 1 -ErrorAction SilentlyContinue
+      if (-not $finished) {
+          $pidFile = Join-Path $Root "running\$Phase.pid"
+          $alive = (Test-Path -LiteralPath $pidFile) -and (Get-Process -Id ([int](Get-Content -LiteralPath $pidFile -Raw)) -ErrorAction SilentlyContinue)
+          # The job starts the script within seconds; a missing or dead process after that, with no
+          # result, means it died.
+          $age = if ($job -and $job.started) { (Get-Date) - (Get-Item -LiteralPath $results).CreationTime } else { [timespan]::Zero }
+          if (-not $alive -and $age.TotalSeconds -gt 60) { throw "phase $Phase died without a result (last line: $last)" }
+      }
+      [pscustomobject]@{ finished = $finished; last = "$last" }
+  register: goad_poll
+  until: goad_poll.output[0].finished | default(false) | bool
+  retries: "{{ ((goad_phase_budget | default(3600)) | int / 5) | int }}"
+  delay: 5
+  changed_when: false
+
+- name: "Collect phase {{ goad_phase }}"
+  ansible.builtin.async_status:
+    jid: "{{ goad_job.ansible_job_id }}"
+  register: goad_result
+  failed_when: false
+
+- name: "Show what this phase did: {{ goad_phase }}"
+  ansible.builtin.debug:
+    msg: "{{ (goad_result.host_out | default('')).splitlines() }}"
+
+- name: "Stop on a failed phase: {{ goad_phase }}"
+  ansible.builtin.fail:
+    msg: "phase {{ goad_phase }} failed: {{ goad_result.error | default([]) | map(attribute='output') | join(' ') | default(goad_result.msg | default('')) }}"
+  when: goad_result.failed | default(false) or goad_result.error | default([]) | length > 0
+
+- name: "Note a restart the phase asks for: {{ goad_phase }}"
+  ansible.builtin.set_fact:
+    goad_restart_due: "{{ (goad_restart_due | default(false) | bool) or ((goad_result.output | last | default({})).reboot_required | default(false) | bool) }}"
+
+- name: "Restart after phase {{ goad_phase }}"
+  ansible.windows.win_reboot:
+    reboot_timeout: 1200
+    post_reboot_delay: 0
+    test_command: "{{ goad_ready | default('whoami') }}"
+  vars:
+    # Short WinRM timeouts here (Isoloom's inventory has 500 s, for the long synchronous steps): a
+    # request that reaches a machine as it goes down is never answered, and would hold the
+    # restart that long.
+    ansible_winrm_read_timeout_sec: 60
+    ansible_winrm_operation_timeout_sec: 50
+  when: goad_restart_due | bool and goad_restart_now | default(true) | bool
+
+- name: "Clear the restart due after phase {{ goad_phase }}"
+  ansible.builtin.set_fact:
+    goad_restart_due: false
+  when: goad_restart_due | bool and goad_restart_now | default(true) | bool

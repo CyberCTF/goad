@@ -1,0 +1,98 @@
+---
+# A member server (srv02, srv03): all it can do without its domain comes first, while the DCs promote:
+# the installs, one restart for the hostname and them, then MSSQL's own install under its final
+# name. Then the join, and what needs the domain: braavos' CA first (meereen's certificate templates
+# wait for it), MSSQL's domain side once its domain's users exist, the managed service account, LAPS.
+- name: Install IIS, SSMS and MSSQL's media
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: member-software
+    goad_restart_now: false
+
+- name: Apply the settings and vulnerabilities
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: settings
+    goad_restart_now: false
+
+- name: Prepare the machine
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: machine
+
+# Setup as the connecting (local) user, in a logon of its own as GOAD's become gave it: the
+# install needs no domain, and the engine moves to the domain's account after the join.
+- name: Install MSSQL before the join
+  ansible.windows.win_powershell:
+    script: "& '{{ goad_root }}\\scripts\\mssql.ps1'"
+  vars:
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ ansible_user }}"
+    ansible_become_password: "{{ ansible_password }}"
+  register: goad_mssql_local
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_mssql_local.host_out is defined
+  retries: 3
+  delay: 30
+  when: "'mssql' in group_names"
+
+- name: Show what the MSSQL install did
+  ansible.builtin.debug:
+    msg: "{{ goad_mssql_local.host_out.splitlines() }}"
+  when: goad_mssql_local is not skipped
+
+- name: Join the domain
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: member-join
+    goad_ready: "{{ goad_ready_member }}"
+
+- name: Fill the local groups
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: member-domain
+    goad_ready: "{{ goad_ready_member }}"
+
+- name: Set up the CA
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: adcs
+  when: "'adcs' in group_names"
+
+# With the domain admin's network credentials (new_credentials), as GOAD's install ran: the
+# connecting user stays the local one.
+- name: Give MSSQL its domain account and logins
+  ansible.windows.win_powershell:
+    script: "& '{{ goad_root }}\\scripts\\mssql.ps1'"
+  vars:
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ goad_admin }}"
+    ansible_become_password: "{{ goad_admin_password }}"
+    ansible_become_flags: logon_type=new_credentials logon_flags=netcredentials_only
+  register: goad_mssql
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_mssql.host_out is defined
+  retries: 3
+  delay: 30
+  when: "'mssql' in group_names"
+
+- name: Show what the MSSQL phase did
+  ansible.builtin.debug:
+    msg: "{{ goad_mssql.host_out.splitlines() }}"
+  when: goad_mssql is not skipped
+
+- name: Install the managed service account as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: gmsa-host
+  when: >-
+    lab.domains[goad_domain].gmsa | default({}) | dict2items
+    | selectattr('value.gMSA_HostNames', 'contains', lab.hosts[dict_key].hostname) | list | length > 0
+
+- name: Set up LAPS
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: laps-client
+  when: "'laps_server' in group_names"

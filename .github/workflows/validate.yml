@@ -19,16 +19,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom CLI
-        run: cargo install isoloom@1.0.1
+        uses: isoloom/isoloom@v5.1.3
+        with:
+          version: v5.1.3
       - name: Spec is valid
         run: isoloom validate
+      - name: Committed outputs match the spec
+        run: isoloom check
 
   terraform:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom CLI
-        run: cargo install isoloom@1.0.1
+        uses: isoloom/isoloom@v5.1.3
+        with:
+          version: v5.1.3
       - name: Generate
         run: isoloom generate
       - uses: hashicorp/setup-terraform@v3
@@ -49,10 +55,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom CLI
-        run: cargo install isoloom@1.0.1
+        uses: isoloom/isoloom@v5.1.3
+        with:
+          version: v5.1.3
       - name: Generate
         run: isoloom generate
       - name: Vagrantfiles parse
         run: |
           shopt -s nullglob
           for f in .isoloom/*/Vagrantfile; do ruby -c "$f"; done
+
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The controller's ansible-core line (the Vagrantfile installs >=2.15,<2.17), and the
+      # collections the lab pins.
+      - name: Install ansible-core, ansible-lint and the lab's collections
+        run: |
+          pip install 'ansible-core>=2.16,<2.17' 'ansible-lint==26.11.1'
+          ansible-galaxy collection install -r ansible/requirements_311.yml
+      - name: Playbooks pass ansible-lint (.ansible-lint)
+        working-directory: ansible
+        run: ansible-lint

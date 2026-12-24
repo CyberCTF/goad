@@ -1,0 +1,21 @@
+---
+# One script run in the foreground as the domain's admin (become, a full logon), for the steps
+# GOAD ran as that user: what they create is owned by it, and the logon leaves its profile.
+# goad_script: the script's name under scripts/, without .ps1.
+- name: "Run as the domain admin: {{ goad_script }}"
+  ansible.windows.win_powershell:
+    script: "& '{{ goad_root }}\\scripts\\{{ goad_script }}.ps1'"
+  vars:
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ goad_admin }}"
+    ansible_become_password: "{{ goad_admin_password }}"
+  register: goad_as_admin
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_as_admin.host_out is defined
+  retries: 3
+  delay: 30
+
+- name: "Show what this step did: {{ goad_script }}"
+  ansible.builtin.debug:
+    msg: "{{ goad_as_admin.host_out.splitlines() }}"
