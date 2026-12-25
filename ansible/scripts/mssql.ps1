@@ -72,6 +72,15 @@ if (-not (Test-SqlConfigured)) {
             if ($tries -ge 3) { throw }
             Write-Step "install failed, trying again in 60 s: $($_.Exception.Message)"
             Start-Sleep -Seconds 60
+            # The unpacked files may be what is wrong (1335: one of them damaged): the next try has fresh
+            # ones, from the package, whose signature says it is whole.
+            $package = Get-ChildItem -Path "$sqlDir\media\*.exe" | Select-Object -First 1
+            if ($package -and (Get-AuthenticodeSignature -LiteralPath $package.FullName).Status -eq 'Valid') {
+                $unpacked = Split-Path $setup.FullName
+                Remove-Item -LiteralPath $unpacked -Recurse -Force
+                $null = Invoke-Native $package.FullName '/q', "/x:$unpacked" -Quiet
+                Write-Step 'MSSQL media unpacked again'
+            }
         }
     }
     Set-Changed "MSSQL $instance (exit $rc)"
