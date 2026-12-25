@@ -1,0 +1,87 @@
+---
+# A child domain's DC (dc02): it waits for the forest, then loads its users first, which the
+# member server waits for.
+- name: Prepare the machine
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: machine
+
+- name: Create the child domain
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: promote
+    goad_ready: "{{ goad_ready_promoted }}"
+
+- name: Set the DNS server
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: dc-dns
+
+# The domain naming master (the parent DC) refuses this domain's DNS partition until it has pulled
+# this DC's configuration; its KCC run and that pull are made on the parent DC, so as the forest's
+# admin. See the script.
+- name: Make the domain's DNS partition as the forest's admin
+  ansible.windows.win_powershell:
+    script: "& '{{ goad_root }}\\scripts\\domain-dns-partition.ps1'"
+  vars:
+    goad_forest: "{{ goad_domain.split('.', 1)[1] }}"
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ goad_forest }}\\{{ admin_user }}"
+    ansible_become_password: "{{ lab.domains[goad_forest].domain_password }}"
+  register: goad_domain_dns_partition
+  # PowerShell itself can die before the script says anything (phase.yml says why): run it again.
+  until: goad_domain_dns_partition.host_out is defined
+  retries: 3
+  delay: 30
+
+- name: "Show what this step did: domain-dns-partition"
+  ansible.builtin.debug:
+    msg: "{{ goad_domain_dns_partition.host_out.splitlines() }}"
+
+- name: Load the domain's data
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: domain-data
+
+- name: Set the domain's ACLs as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: acls
+
+- name: Apply the settings and vulnerabilities
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: settings
+
+# Credential Manager is per user: the credential is stored as its owner (become), as GOAD did.
+# GOAD's choice: a credential that can't be stored doesn't stop the lab.
+- name: Store the lab's credentials in Credential Manager  # noqa: ignore-errors
+  community.windows.win_credential:
+    name: "{{ item.key }}"
+    type: domain_password
+    username: "{{ item.value.username }}"
+    secret: "{{ item.value.secret }}"
+    update_secret: on_create
+    comment: "Credential for {{ item.value.username }}"
+    persistence: local
+    state: present
+  ignore_errors: true
+  vars:
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: "{{ item.value.runas | default(goad_admin) }}"
+    ansible_become_password: "{{ item.value.runas_password | default(goad_admin_password) }}"
+  loop: "{{ (lab.hosts[dict_key].vulns_vars.credentials | default({})) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: "'credentials' in lab.hosts[dict_key].vulns | default([])"
+
+- name: Log a user on automatically
+  community.windows.win_auto_logon:
+    username: "{{ item.value.username }}"
+    password: "{{ item.value.password }}"
+  loop: "{{ (lab.hosts[dict_key].vulns_vars.autologon | default({})) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: "'autologon' in lab.hosts[dict_key].vulns | default([])"

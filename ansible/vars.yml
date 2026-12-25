@@ -1,0 +1,29 @@
+---
+# The plays' shared values (main.yml loads them with the lab's config.json).
+goad_root: 'C:\Windows\Temp\goad'
+goad_domain: "{{ lab.hosts[dict_key].domain }}"
+goad_admin: "{{ goad_domain }}\\{{ admin_user }}"
+goad_admin_password: "{{ lab.domains[goad_domain].domain_password }}"
+# Readiness after a restart: a DC once its domain answers, a member once its secure channel
+# to its domain is up, any other machine once it answers at all.
+goad_ready_dc: "Get-ADDomain | Out-Null"
+# After a promotion's restart: AD is running here. Whether the DC advertises itself is the next
+# phase's first wait (Wait-DcAdvertising), which can hurry it along; Get-ADDomain would only sit.
+goad_ready_promoted: "if ((Get-Service NTDS).Status -ne 'Running') { exit 1 }"
+goad_ready_member: "if ((nltest /sc_query:{{ goad_domain }} | Out-String) -notmatch 'NERR_Success') { exit 1 }"
+# What only the controller knows, for the scripts: run.json.
+goad_run:
+  host: "{{ dict_key }}"
+  groups: "{{ group_names }}"
+  admin_user: "{{ admin_user }}"
+  dns_forwarder: "{{ dns_server_forwarder }}"
+  dns_ip: "{{ hostvars[dns_domain].ansible_host }}"
+  keyboard_layouts: "{{ keyboard_layouts }}"
+  ips: "{{ dict(groups['domain'] | map('extract', hostvars, 'dict_key') | zip(groups['domain'] | map('extract', hostvars, 'ansible_host'))) }}"
+  sql_instance: SQLEXPRESS
+  sql_version: MSSQL_2019
+  # Microsoft's permanent links: SQL2019-SSEI-Expr.exe, and SSMS's last classic installer
+  # (aka.ms/ssmsfullsetup now serves SSMS 21, whose installer fails on Server 2019 with 1603).
+  mssql_url: https://go.microsoft.com/fwlink/?linkid=866658
+  ssms_url: https://go.microsoft.com/fwlink/?linkid=2257624
+  laps_url: https://download.microsoft.com/download/C/7/A/C7AAD914-A8A6-4904-88A1-29E657445D03/LAPS.x64.msi

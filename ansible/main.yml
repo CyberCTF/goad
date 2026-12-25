@@ -1,59 +1,129 @@
 ---
+# GOAD, from five bare Windows Server machines (2019, and 2016 in essos) to the lab: two forests
+# that trust each other (sevenkingdoms.local with its child north.sevenkingdoms.local, and
+# essos.local), two member servers with MSSQL, one of them with IIS, the other with the CA of its
+# forest, the users, groups and ACLs, then the lab's security settings and vulnerabilities.
+# Isoloom's controller runs it (isoloom.yml's provision step).
+#
+# Ansible only orchestrates. The work is PowerShell run on each machine (ansible/scripts, one
+# script per phase), from the lab's data (../ad/data/config.json) copied there once.
+# The phases split where Windows must restart: hostname, promotion, domain join. Every machine
+# goes at its own pace (strategy free): where one needs another (the child domain needs the
+# forest, a member server its domain and its users, a forest the one it trusts, the certificate
+# templates braavos' CA), its script polls the other machine itself until it answers, with a time
+# limit.
+#
+#   dc01 (parent_dc)  machine > restart > promote (forest) > restart > dc-dns > settings >
+#                     domain-data > adcs > forest-dns (waits: essos) > trust* > groups-domains
+#                     (waits: essos' users) > acls* > parent-child-dns (waits: north)
+#   dc02 (child_dc)   machine > restart > promote (waits: forest) > restart > dc-dns >
+#                     domain-dns-partition** > domain-data > acls* > settings > stored
+#                     credential, autologon
+#   dc03 (parent_dc)  as dc01 to domain-data > forest-dns (waits: sevenkingdoms) > groups-domains
+#                     (waits: the trust, made by dc01) > laps-dc* (waits: braavos joined) > gmsa* >
+#                     adcs-templates* (waits: braavos' CA) > acls*
+#   srv02 (member)    member-software (IIS, SSMS, MSSQL media) > settings > machine > restart >
+#                     mssql (install, engine as its virtual account) > member-join (waits: north) >
+#                     restart > member-domain (waits: north's users) > mssql (the domain's
+#                     service account, logins, grants, linked server)
+#   srv03 (member)    as srv02 (no IIS site or SSMS) to member-domain (waits: essos) > adcs > mssql >
+#                     gmsa-host* (waits: the service account) > laps-client (waits: the LAPS OU)
+# (* in the foreground as the domain admin, as GOAD ran them; ** as the forest's admin.) Then the
+# lab's own scripts (the DCs'), and every machine restarts once, as GOAD ends.
 
-# Load datas
-- import_playbook: data.yml
-  vars:
-    data_path: "../ad/{{domain_name}}/data/"
-  tags: 'data'
+- name: Provision the lab's machines
+  hosts: domain
+  gather_facts: false
+  strategy: free
+  # A machine that fails stops only itself here (any_errors_fatal does not work with strategy
+  # free): the plays after this one assume a finished lab, so they check that none failed first.
+  vars_files:
+    - "../ad/data/config.json"
+    - vars.yml
+  tasks:
+    - name: Send the scripts and the lab's data
+      ansible.builtin.import_tasks: tasks/payload.yml
 
-# Prepare servers
-- import_playbook: build.yml
-# Add monitoring
-#- import_playbook: elk.yml
+    - name: Provision the machine as its role in the lab says
+      ansible.builtin.include_tasks: "tasks/{{ 'parent_dc' if 'parent_dc' in group_names else 'child_dc' if 'child_dc' in group_names else 'member' }}.yml"
 
-# --------------------------------------------------------------------
-# VM ready - start insert specific scenario
-# --------------------------------------------------------------------
-# Turn server into DC and load active directory data (users/groups/ou)
-#- import_playbook: ad.yml
-# create main domains, child domain and enroll servers
+# GOAD's order: the lab's own scripts (delegations, GPO abuse, bots) come last, once every machine
+# has joined and MSSQL is installed. One of them gives jon.snow the SPN CIFS/winterfell, after
+# which Kerberos to winterfell's shares no longer works: run earlier, it breaks castelblack's join.
+- name: Run the lab's own scripts, then turn Defender back on where the lab has it
+  hosts: domain
+  gather_facts: false
+  strategy: free
+  vars_files:
+    - "../ad/data/config.json"
+    - vars.yml
+  tasks:
+    - name: Stop if a machine failed earlier (strategy free does not stop the others)
+      ansible.builtin.assert:
+        that: ansible_play_hosts | length == groups['domain'] | length
+        fail_msg: "{{ groups['domain'] | difference(ansible_play_hosts) | join(', ') }} failed earlier: the lab is unfinished"
+        quiet: true
+      run_once: true
 
-## AD ----------
-- import_playbook: ad-servers.yml
-- import_playbook: ad-parent_domain.yml
-- import_playbook: ad-child_domain.yml
-- import_playbook: ad-members.yml
-# create the trust relationships
-- import_playbook: ad-trusts.yml
-# import the ad datas : users/groups...
-- import_playbook: ad-data.yml
-# set the GMAS accounts
-- import_playbook: ad-gmsa.yml
-# install LAPS
-- import_playbook: laps.yml
-- import_playbook: localusers.yml
-## MSSQL + IIS  ----------
-# configure servers vulns (done in the middle of ad install to let time before install relations and acl)
-#- import_playbook: servers.yml
-## AD - servers localgroup + rdp + inter domain relations & acl
-# set the rights and the group domains relations
-- import_playbook: ad-relations.yml
-# set adcs
-- import_playbook: adcs.yml
-# set the ACL
-- import_playbook: ad-acl.yml
+    - name: Run the scripts config.json lists for this machine
+      ansible.builtin.include_tasks: tasks/phase.yml
+      vars:
+        goad_phase: lab-scripts
+      when: lab.hosts[dict_key].scripts | default([]) | length > 0
 
-## SERVERS ---------
-### MSSQL + IIS  ----------
-# configure servers vulns (done in the midle of ad install to let time before install relations and acl)
-- import_playbook: servers.yml
+    - name: Turn Defender's real-time scanning back on (the defender_on group)
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          if ((Get-MpPreference).DisableRealtimeMonitoring) { Set-MpPreference -DisableRealtimeMonitoring $false }
+      when: "'defender_on' in group_names"
 
-## SECURITY -----
-# --------------------------------------------------------------------
-# specifics security linked to the scenario are here
-- import_playbook: security.yml
-# --------------------------------------------------------------------
-# specifics vulns linked to the scenario are here
-- import_playbook: vulnerabilities.yml
+- name: Restart every machine
+  hosts: domain
+  gather_facts: false
+  vars_files:
+    - "../ad/data/config.json"
+    - vars.yml
+  tasks:
+    - name: Stop if a machine failed earlier (strategy free does not stop the others)
+      ansible.builtin.assert:
+        that: ansible_play_hosts | length == groups['domain'] | length
+        fail_msg: "{{ groups['domain'] | difference(ansible_play_hosts) | join(', ') }} failed earlier: the lab is unfinished"
+        quiet: true
+      run_once: true
 
-- import_playbook: reboot.yml
+    - name: Restart, then wait for the machine's domain to answer
+      ansible.windows.win_reboot:
+        reboot_timeout: 3600
+        post_reboot_delay: 0
+        test_command: "{{ goad_ready_dc if 'dc' in group_names else goad_ready_member }}"
+      vars:
+        # Short WinRM timeouts here (Isoloom's inventory has 500 s, for the long synchronous steps): a
+        # request that reaches a machine as it goes down is never answered, and would hold the
+        # restart that long.
+        ansible_winrm_read_timeout_sec: 60
+        ansible_winrm_operation_timeout_sec: 50
+
+    # A lab said to be up has its MSSQL up: its service answers on TCP 1433, started here if the
+    # restart left it stopped.
+    - name: Wait for MSSQL to answer after the restart
+      ansible.windows.win_powershell:
+        parameters:
+          Service: "{{ 'MSSQLSERVER' if goad_run.sql_instance == 'MSSQLSERVER' else 'MSSQL$' + goad_run.sql_instance }}"
+        script: |
+          param([string]$Service)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $deadline = (Get-Date).AddMinutes(10)
+          while ($true) {
+              try {
+                  if ((Get-Service -Name $Service).Status -eq 'Stopped') { Start-Service -Name $Service; $Ansible.Changed = $true }
+                  $tcp = New-Object Net.Sockets.TcpClient
+                  try { $tcp.Connect('127.0.0.1', 1433) } finally { $tcp.Dispose() }
+                  break
+              } catch {
+                  if ((Get-Date) -gt $deadline) { throw "$Service doesn't answer on TCP 1433: $($_.Exception.Message)" }
+                  Start-Sleep -Seconds 5
+              }
+          }
+      when: "'mssql' in group_names"

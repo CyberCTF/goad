@@ -1,0 +1,72 @@
+---
+# Everything the scripts read, under C:\Windows\Temp\goad (no folder the lab or its checks use):
+# the scripts, GOAD's own files, this machine's lab files and scripts, config.json and run.json.
+# win_copy compares checksums, so a second run sends nothing.
+
+# The controller may come up while the Windows machines still boot and run their own Vagrant
+# steps (vagrant up starts every machine at once when Vagrant runs them in parallel): each machine
+# is waited for until it answers and Isoloom's last step on it has left its marker.
+- name: Wait for the machine to answer
+  ansible.builtin.wait_for_connection:
+    timeout: 1800
+    sleep: 5
+
+- name: Wait for the machine's own Vagrant steps to finish
+  ansible.windows.win_stat:
+    path: C:\isoloom\ready
+  register: goad_isoloom_ready
+  until: goad_isoloom_ready.stat.exists
+  retries: 360
+  delay: 5
+
+# A phase runs as an async job that outlives the WinRM call that starts it. Without this
+# policy Windows unloads that logon's profile hive once the call returns, and the job's
+# CIM/WMI calls fail with "registry key that has been marked for deletion".
+- name: Keep a phase's profile loaded after the WinRM call that starts it returns
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\System
+    name: DisableForceUnload
+    data: 1
+    type: dword
+
+# Defender's real-time scanning reads every file the installs write (features, the promotions,
+# SSMS, MSSQL): paused here, on every machine, until the lab is done. The servers keep it off (the
+# defender_off group, settings.ps1); the DCs have it back at the end (main.yml), as GOAD left them.
+# A pause and its end leave the machine as it was, so neither counts as a change.
+- name: Pause Defender's real-time scanning while the lab installs
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      if (-not (Get-MpPreference).DisableRealtimeMonitoring) { Set-MpPreference -DisableRealtimeMonitoring $true }
+
+- name: Send the phase scripts
+  ansible.windows.win_copy:
+    src: scripts/
+    dest: "{{ goad_root }}\\scripts\\"
+
+- name: Send GOAD's files (picture, IIS page, certificate template module, LAPS policy)
+  ansible.windows.win_copy:
+    src: files/
+    dest: "{{ goad_root }}\\files\\"
+
+- name: Send this machine's lab files
+  ansible.windows.win_copy:
+    src: "../ad/files/{{ dict_key }}/"
+    dest: "{{ goad_root }}\\files\\{{ dict_key }}\\"
+  when: (playbook_dir ~ '/../ad/files/' ~ dict_key) is directory
+
+- name: Send the lab's scripts this machine runs
+  ansible.windows.win_copy:
+    src: "../ad/scripts/{{ item }}"
+    dest: "{{ goad_root }}\\lab-scripts\\"
+  loop: "{{ lab.hosts[dict_key].scripts | default([]) }}"
+
+- name: Send the lab's data
+  ansible.windows.win_copy:
+    src: "../ad/data/config.json"
+    dest: "{{ goad_root }}\\config.json"
+
+- name: Send the controller's values (run.json)
+  ansible.windows.win_copy:
+    content: "{{ goad_run | to_nice_json }}"
+    dest: "{{ goad_root }}\\run.json"

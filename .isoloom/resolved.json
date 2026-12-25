@@ -1,6 +1,6 @@
 {
   "generated_by_isoloom": "from isoloom.yml; don't edit: change the spec and run `isoloom generate` (`isoloom check` fails when this file is out of date)",
-  "resolved_version": 3,
+  "resolved_version": 5,
   "name": "goad",
   "instance": null,
   "inputs": [],
@@ -23,7 +23,7 @@
       "shapes": [
         "vm"
       ],
-      "role": "target",
+      "role": "member",
       "arch": "amd64",
       "os": "windows-server-2019",
       "windows": true,
@@ -55,9 +55,11 @@
       "inputs": [],
       "volumes": {},
       "resources": {
-        "cpus": 2,
-        "memory_mb": 3000,
-        "disk_gb": 20
+        "vm": {
+          "cpus": 2,
+          "memory_mb": 3000,
+          "disk_gb": 20
+        }
       },
       "gateway_of": [],
       "routes": [],
@@ -72,7 +74,7 @@
       "shapes": [
         "vm"
       ],
-      "role": "target",
+      "role": "member",
       "arch": "amd64",
       "os": "windows-server-2019",
       "windows": true,
@@ -104,9 +106,11 @@
       "inputs": [],
       "volumes": {},
       "resources": {
-        "cpus": 2,
-        "memory_mb": 3000,
-        "disk_gb": 20
+        "vm": {
+          "cpus": 2,
+          "memory_mb": 3000,
+          "disk_gb": 20
+        }
       },
       "gateway_of": [],
       "routes": [],
@@ -121,7 +125,7 @@
       "shapes": [
         "vm"
       ],
-      "role": "target",
+      "role": "member",
       "arch": "amd64",
       "os": "windows-server-2016",
       "windows": true,
@@ -153,9 +157,11 @@
       "inputs": [],
       "volumes": {},
       "resources": {
-        "cpus": 2,
-        "memory_mb": 3000,
-        "disk_gb": 20
+        "vm": {
+          "cpus": 2,
+          "memory_mb": 3000,
+          "disk_gb": 20
+        }
       },
       "gateway_of": [],
       "routes": [],
@@ -170,7 +176,7 @@
       "shapes": [
         "vm"
       ],
-      "role": "target",
+      "role": "member",
       "arch": "amd64",
       "os": "windows-server-2019",
       "windows": true,
@@ -198,9 +204,11 @@
       "inputs": [],
       "volumes": {},
       "resources": {
-        "cpus": 2,
-        "memory_mb": 6000,
-        "disk_gb": 20
+        "vm": {
+          "cpus": 2,
+          "memory_mb": 6000,
+          "disk_gb": 20
+        }
       },
       "gateway_of": [],
       "routes": [],
@@ -215,7 +223,7 @@
       "shapes": [
         "vm"
       ],
-      "role": "target",
+      "role": "member",
       "arch": "amd64",
       "os": "windows-server-2016",
       "windows": true,
@@ -243,9 +251,11 @@
       "inputs": [],
       "volumes": {},
       "resources": {
-        "cpus": 2,
-        "memory_mb": 5000,
-        "disk_gb": 20
+        "vm": {
+          "cpus": 2,
+          "memory_mb": 5000,
+          "disk_gb": 20
+        }
       },
       "gateway_of": [],
       "routes": [],
@@ -285,6 +295,7 @@
       "vagrant",
       "proxmox",
       "esxi",
+      "xcp-ng",
       "cloud-vm"
     ],
     "generated": [
@@ -293,37 +304,38 @@
       "esxi",
       "cloud-vm"
     ],
-    "refused": {},
+    "refused": {
+      "xcp-ng": "machine `dc01` runs Windows, and the xcp-ng target sets up Linux VMs only"
+    },
     "not_possible": {
-      "docker": "machines.dc01.os: Windows has no container form in 1.0",
-      "hosted": "machines.dc01.os: Windows has no container form in 1.0",
-      "docker-vm": "machines.dc01.os: Windows has no container form in 1.0",
-      "cloud-docker": "machines.dc01.os: Windows has no container form in 1.0",
-      "kubernetes": "machines.dc01.os: Windows has no container form in 1.0",
-      "hybrid": "only when some machines are containers and others are VMs",
-      "external": "overrides.external.machines.dc01: the external target reaches machines that exist already, and `dc01` names no host",
-      "cloud-services": "left out by `targets:`"
+      "docker": "machines.dc01.os: Windows has no container form",
+      "hosted": "machines.dc01.os: Windows has no container form",
+      "cloud-docker": "machines.dc01.os: Windows has no container form",
+      "cloud-container": "machines.dc01.os: Windows has no container form",
+      "kubernetes": "machines.dc01.os: Windows has no container form",
+      "vagrant-docker": "machines.dc01.os: Windows has no container form",
+      "external": "overrides.external.machines.dc01: the external target reaches machines that exist already, and `dc01` names no host"
     },
     "clouds": {
       "cloud-vm": {
         "generated": [
           "aws",
-          "azure"
+          "gcp"
         ],
         "refused": {
-          "gcp": "machine `dc01`: Windows on GCP comes later",
-          "digitalocean": "DigitalOcean cloud-vm takes one machine on one network: a droplet joins one VPC, at a private address DigitalOcean picks, so other machines couldn't reach it at its spec address",
-          "linode": "Linode cloud-vm is Linux only so far",
-          "oci": "Oracle Cloud cloud-vm is Linux only so far"
+          "azure": "machine `dc03`: no Azure image for `windows-server-2016` (Debian 12/13, Ubuntu 18.04/20.04/22.04/24.04, AlmaLinux 9, CentOS 7, Windows Server 2019/2022/2025)",
+          "digitalocean": "DigitalOcean cloud-vm takes one machine on one network: an instance joins one VPC, at a private address DigitalOcean picks, so other machines couldn't reach it at its spec address",
+          "linode": "Linode cloud-vm is Linux only",
+          "oci": "Oracle Cloud cloud-vm is Linux only"
         }
       }
     }
   },
   "checks": {
-    "default_position": "networks",
+    "default_position": "isoloom-networks",
     "positions": [
       {
-        "position": "networks",
+        "position": "isoloom-networks",
         "machine": null,
         "runner": "isoloom-check",
         "checks": [

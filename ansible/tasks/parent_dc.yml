@@ -1,0 +1,80 @@
+---
+# A forest root's DC (dc01, dc03). Its promotion comes first: the child domain, the member servers
+# and the other forest wait for it.
+- name: Prepare the machine
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: machine
+
+- name: Create the forest
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: promote
+    goad_ready: "{{ goad_ready_promoted }}"
+
+- name: Set the DNS server
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: dc-dns
+
+- name: Apply the settings and vulnerabilities
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: settings
+
+- name: Load the domain's data
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: domain-data
+
+# The CA on this DC, before the steps that wait for other machines.
+- name: Set up the CA
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: adcs
+  when: "'adcs' in group_names"
+
+- name: Find the other forest
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: forest-dns
+  when: "'trust' in group_names"
+
+- name: Trust the other forest, as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: trust
+  when: "'trust' in group_names"
+
+- name: Add the members from other domains
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: groups-domains
+
+- name: Set up LAPS as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: laps-dc
+  when: "'laps_dc' in group_names"
+
+- name: Create the managed service accounts as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: gmsa
+  when: lab.domains[goad_domain].gmsa | default({}) | length > 0
+
+- name: Create the certificate templates as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: adcs-templates
+  when: "'adcs_customtemplates' in group_names or 'adcs_templates' in lab.hosts[dict_key].vulns | default([])"
+
+- name: Set the domain's ACLs as the domain admin
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    goad_script: acls
+
+- name: Delegate and forward the child domains
+  ansible.builtin.include_tasks: phase.yml
+  vars:
+    goad_phase: parent-child-dns
