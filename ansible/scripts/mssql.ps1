@@ -86,14 +86,17 @@ if ((Get-ItemProperty $ipAll).TcpPort -ne '1433') {
     $restart = $true
 }
 
-Set-DscState xFirewall xNetworking @{
-    Name = 'Access for MSSQL (TCP-In)'; Ensure = 'Present'; Enabled = 'True'; Profile = [string[]]@('Domain')
-    Direction = 'Inbound'; LocalPort = [string[]]@('1433'); Protocol = 'TCP'; Description = 'Opens the listener port for MSSQL'
-} 'firewall rule MSSQL TCP 1433'
-Set-DscState xFirewall xNetworking @{
-    Name = 'Access for MSSQL (UDP-In)'; Ensure = 'Present'; Enabled = 'True'; Profile = [string[]]@('Domain')
-    Direction = 'Inbound'; LocalPort = [string[]]@('1434'); Protocol = 'UDP'; Description = 'Opens the discover port for MSSQL'
-} 'firewall rule MSSQL UDP 1434'
+# Set with Windows' own cmdlets, not a DSC resource: DSC goes through this machine's WinRM, which
+# refuses the domain admin's credentials once the domain's gMSA holds HTTP/<this machine> (essos).
+foreach ($r in @(
+        @{ Protocol = 'TCP'; Port = '1433'; Description = 'Opens the listener port for MSSQL' },
+        @{ Protocol = 'UDP'; Port = '1434'; Description = 'Opens the discover port for MSSQL' })) {
+    $name = "Access for MSSQL ($($r.Protocol)-In)"
+    if (Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue) { Write-Step "in place: firewall rule MSSQL $($r.Protocol) $($r.Port)"; continue }
+    $null = New-NetFirewallRule -Name $name -DisplayName $name -Description $r.Description -Enabled True -Profile Domain `
+        -Direction Inbound -Action Allow -Protocol $r.Protocol -LocalPort $r.Port
+    Set-Changed "firewall rule MSSQL $($r.Protocol) $($r.Port)"
+}
 
 # --- After the join: the engine under the lab's service account ----------------------------------------
 if ($joined) {
