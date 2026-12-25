@@ -6,7 +6,7 @@ Import-AdModule
 foreach ($a in Get-Entries $MyDomainData.gmsa) {
     if (@($a.Value.gMSA_HostNames) -notcontains $Me.hostname) { continue }
     $name = $a.Value.gMSA_Name
-    Wait-Until "service account $name in $MyDomain" -Minutes 40 { [bool](Get-ADServiceAccount -Filter "Name -eq '$name'") }
+    Wait-Until "service account $name in $MyDomain" -Minutes $OtherMachineMinutes { [bool](Get-ADServiceAccount -Filter "Name -eq '$name'") }
     if (Test-ADServiceAccount -Identity $name -WarningAction SilentlyContinue) { Write-Step "in place: $name"; continue }
     Install-ADServiceAccount -Identity $name
     Set-Changed "service account $name installed"

@@ -23,7 +23,7 @@ foreach ($d in $Lab.domains.PSObject.Properties) {
 if ($trusted) {
     $trustedFqdn = "$($Lab.hosts.($Lab.domains.$trusted.dc).hostname).$trusted"
     # No credentials in the poll: a bad one would count toward a lockout.
-    Wait-Until "forest $trusted on $trustedFqdn (DNS, LDAP, DC locator)" -Minutes 40 {
+    Wait-Until "forest $trusted on $trustedFqdn (DNS, LDAP, DC locator)" -Minutes $OtherMachineMinutes {
         Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$trusted" -Type SRV -DnsOnly -ErrorAction Stop | Out-Null
         if (-not (Test-DomainLdap $trustedFqdn)) { return $false }
         Test-DcLocator $trusted

@@ -110,6 +110,9 @@ function Get-DomainAdminCredential {
     New-Credential "$Domain\$AdminUser" $Lab.domains.$Domain.domain_password
 }
 
+# How long to wait for something another machine sets up: it can be an hour behind on a slow disk.
+$OtherMachineMinutes = 90
+
 # Polls a real system until it answers: no fixed sleeps. Throws, with the last error, after
 # $Minutes. Says it is still waiting once a minute.
 function Wait-Until {

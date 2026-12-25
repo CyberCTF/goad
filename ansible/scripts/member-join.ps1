@@ -24,7 +24,7 @@ if ($cs.PartOfDomain -and $cs.Domain -eq $MyDomain) {
     $user = "$AdminUser@$MyDomain"
     $password = $Lab.domains.$MyDomain.domain_password
     # The DC locator is what Add-Computer asks: DNS and LDAP answer before a new DC advertises itself.
-    Wait-Until "domain $MyDomain (DNS, LDAP, DC locator)" -Minutes 40 {
+    Wait-Until "domain $MyDomain (DNS, LDAP, DC locator)" -Minutes $OtherMachineMinutes {
         # LDAP from the DC the SRV record names, not by the domain's name: that binding asks the DC
         # locator, whose negative cache (a lookup before the DC advertised) can hold a ready
         # domain back for minutes. Test-DcLocator forces a fresh lookup.

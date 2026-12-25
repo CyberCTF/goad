@@ -56,7 +56,7 @@ if (@($Me.vulns) -contains 'adcs_esc11') {
 foreach ($h in $Lab.hosts.PSObject.Properties | Where-Object { $_.Value.domain -eq $MyDomain -and @($_.Value.vulns) -contains 'adcs_esc7' }) {
     foreach ($v in Get-Entries $h.Value.vulns_vars.adcs_esc7) {
         $account = $v.Value.ca_manager
-        Wait-Until "account $account" -Minutes 40 { $script:managerSid = Get-Sid $account; $true }
+        Wait-Until "account $account" -Minutes $OtherMachineMinutes { $script:managerSid = Get-Sid $account; $true }
         $manageCa = 1
         $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor([byte[]](Get-ItemProperty $caPath).Security, 0)
         if (@($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $managerSid -and $_.AceType -eq 'AccessAllowed' -and ($_.AccessMask -band $manageCa) }).Count) { continue }

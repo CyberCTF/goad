@@ -8,7 +8,7 @@ foreach ($child in $Lab.domains.PSObject.Properties | Where-Object { ($_.Name -s
     $nameServer = "$($Lab.hosts.$childDc.hostname).$($child.Name)"
     $zone = ($child.Name -split '\.')[0]
 
-    Wait-Until "child domain $($child.Name) on $childIp (LDAP)" -Minutes 40 {
+    Wait-Until "child domain $($child.Name) on $childIp (LDAP)" -Minutes $OtherMachineMinutes {
         Test-DomainLdap $childIp
     }
 

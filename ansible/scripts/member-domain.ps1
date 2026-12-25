@@ -14,7 +14,7 @@ if ($Me.mssql) {
     foreach ($e in Get-Entries $Me.mssql.executeasuser) { $names += $e.Value.user }
 }
 $names = @($names | Where-Object { $_ } | Sort-Object -Unique)
-Wait-Until "$($names.Count) domain accounts ($($names -join ', '))" -Minutes 40 -Every 5 {
+Wait-Until "$($names.Count) domain accounts ($($names -join ', '))" -Minutes $OtherMachineMinutes -Every 5 {
     foreach ($n in $names) { $null = Get-Sid $n }
     $true
 }

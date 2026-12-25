@@ -7,7 +7,7 @@ Import-AdModule
 $trusted = $MyDomainData.trust
 $dn = (Get-ADDomain).DistinguishedName
 if ($trusted) {
-    Wait-Until "the trust with $trusted" -Minutes 40 {
+    Wait-Until "the trust with $trusted" -Minutes $OtherMachineMinutes {
         [bool](Get-ADObject -SearchBase "CN=System,$dn" -LDAPFilter "(&(objectClass=trustedDomain)(name=$trusted))")
     }
 }
@@ -28,7 +28,7 @@ foreach ($g in Get-Entries $MyDomainData.multi_domain_groups_member) {
     $groupDn = (Get-ADGroup -Identity $g.Key).DistinguishedName
     foreach ($m in @($g.Value)) {
         $domain, $name = $m -split '\\', 2
-        Wait-Until "$m in $($g.Key)" -Minutes 40 {
+        Wait-Until "$m in $($g.Key)" -Minutes $OtherMachineMinutes {
             $sid = Get-DomainSid $domain $name
             $members = @((Get-ADGroup -Identity $groupDn -Properties Members).Members)
             $have = @($members | ForEach-Object { (Get-ADObject -Identity $_ -Properties objectSid).objectSid.Value })

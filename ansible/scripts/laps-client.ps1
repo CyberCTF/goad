@@ -15,7 +15,7 @@ function Get-MyComputer {
         [pscustomobject]@{ Dn = "$($found.Properties['distinguishedname'][0])"; HasPassword = $found.Properties['ms-mcs-admpwd'].Count -gt 0 }
     } finally { $root.psbase.Dispose() }
 }
-Wait-Until "this computer in $($MyDomainData.laps_path)" -Minutes 40 { (Get-MyComputer).Dn -like "*,$($MyDomainData.laps_path)" }
+Wait-Until "this computer in $($MyDomainData.laps_path)" -Minutes $OtherMachineMinutes { (Get-MyComputer).Dn -like "*,$($MyDomainData.laps_path)" }
 
 if ((Get-MyComputer).HasPassword) { Write-Step 'LAPS has set the local Administrator password' }
 else {

@@ -94,7 +94,7 @@
 
     - name: Restart, then wait for the machine's domain to answer
       ansible.windows.win_reboot:
-        reboot_timeout: 1200
+        reboot_timeout: 3600
         post_reboot_delay: 0
         test_command: "{{ goad_ready_dc if 'dc' in group_names else goad_ready_member }}"
       vars:

@@ -18,7 +18,7 @@ foreach ($name in $ordered) {
     $text = Get-Content -LiteralPath $path -Raw
     foreach ($m in [regex]::Matches($text, 'Set-ADComputer\s+-Identity\s+"([^"]+\$)"')) {
         $computer = $m.Groups[1].Value
-        Wait-Until "computer $computer in $MyDomain" -Minutes 40 {
+        Wait-Until "computer $computer in $MyDomain" -Minutes $OtherMachineMinutes {
             [bool](Get-ADComputer -Filter "SamAccountName -eq '$computer'")
         }
     }

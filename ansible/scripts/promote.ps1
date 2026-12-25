@@ -40,7 +40,7 @@ if ((Get-CimInstance Win32_ComputerSystem).DomainRole -ge 4) {
     # No credentials in the poll (a bad one would count toward a lockout); the promotion checks them.
     # The DC locator test (nltest /dsgetdc) is the one Install-ADDSDomain makes: DNS and LDAP can
     # answer before the parent DC's netlogon does.
-    Wait-Until "forest $parentDomain on $parentFqdn (DNS, LDAP, DC locator)" -Minutes 40 {
+    Wait-Until "forest $parentDomain on $parentFqdn (DNS, LDAP, DC locator)" -Minutes $OtherMachineMinutes {
         Resolve-DnsName -Name "_ldap._tcp.dc._msdcs.$parentDomain" -Type SRV -DnsOnly -ErrorAction Stop | Out-Null
         if (-not (Test-DomainLdap $parentFqdn)) { return $false }
         Test-DcLocator $parentDomain

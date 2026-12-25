@@ -8,10 +8,14 @@
 # A machine still busy after a big install (.NET compiling its libraries, on a slow disk) can crash
 # PowerShell itself as a step launches (clr.dll, 0x80131506), with no output at all. That says
 # nothing about the script, and every script can run twice: it is launched again.
+#
+# The limits (three hours for a phase, one for a restart) are far above what either takes: they only
+# end one that hangs. On one hard disk shared by five machines, installing Windows features has taken
+# more than an hour, and a restart more than twenty minutes.
 - name: "Start phase {{ goad_phase }}"
   ansible.windows.win_powershell:
     script: "& '{{ goad_root }}\\scripts\\{{ goad_phase }}.ps1'"
-  async: "{{ goad_phase_budget | default(3600) }}"
+  async: "{{ goad_phase_budget | default(10800) }}"
   poll: 0
   register: goad_job
   until: goad_job.ansible_job_id is defined
@@ -42,7 +46,7 @@
       [pscustomobject]@{ finished = $finished; last = "$last" }
   register: goad_poll
   until: goad_poll.output[0].finished | default(false) | bool
-  retries: "{{ ((goad_phase_budget | default(3600)) | int / 5) | int }}"
+  retries: "{{ ((goad_phase_budget | default(10800)) | int / 5) | int }}"
   delay: 5
   changed_when: false
 
@@ -58,8 +62,11 @@
 
 - name: "Stop on a failed phase: {{ goad_phase }}"
   ansible.builtin.fail:
-    msg: "phase {{ goad_phase }} failed: {{ goad_result.error | default([]) | map(attribute='output') | join(' ') | default(goad_result.msg | default('')) }}"
-  when: goad_result.failed | default(false) or goad_result.error | default([]) | length > 0
+    msg: >-
+      phase {{ goad_phase }} failed: {{ goad_result.error | default([]) | map(attribute='output') | join(' ')
+      | default(goad_result.msg | default('no result'), true) }}
+  # No output: the job was killed at its limit (failed_when above hides its own "failed").
+  when: goad_result.output is not defined or goad_result.error | default([]) | length > 0
 
 - name: "Note a restart the phase asks for: {{ goad_phase }}"
   ansible.builtin.set_fact:
@@ -67,7 +74,7 @@
 
 - name: "Restart after phase {{ goad_phase }}"
   ansible.windows.win_reboot:
-    reboot_timeout: 1200
+    reboot_timeout: 3600
     post_reboot_delay: 0
     test_command: "{{ goad_ready | default('whoami') }}"
   vars:

@@ -13,7 +13,7 @@ if (-not (Get-KdsRootKey)) {
 foreach ($a in Get-Entries $MyDomainData.gmsa) {
     $gmsa = $a.Value
     $hosts = @($gmsa.gMSA_HostNames)
-    Wait-Until "computers $($hosts -join ', ') in $MyDomain" -Minutes 40 {
+    Wait-Until "computers $($hosts -join ', ') in $MyDomain" -Minutes $OtherMachineMinutes {
         foreach ($h in $hosts) { $null = Get-ADComputer -Identity $h }
         $true
     }

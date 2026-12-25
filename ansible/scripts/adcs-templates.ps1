@@ -17,7 +17,7 @@ $services = "CN=Public Key Services,CN=Services,$($rootDse.configurationNamingCo
 $templates = "CN=Certificate Templates,$services"
 
 # The CA may be another machine's (braavos), set up meanwhile: a template is published on it.
-Wait-Until "the forest's CA" -Minutes 60 {
+Wait-Until "the forest's CA" -Minutes $OtherMachineMinutes {
     $ca = @(Get-ADObject -SearchBase "CN=Enrollment Services,$services" -LDAPFilter '(objectClass=pKIEnrollmentService)' -Properties dNSHostName)[0]
     if (-not $ca) { return $false }
     $null = Invoke-Native certutil '-config', "$($ca.dNSHostName)\$($ca.Name)", '-ping' -Quiet

@@ -122,7 +122,7 @@ if (-not ((Get-GPInheritance -Target $ouDn).GpoLinks | Where-Object DisplayName 
 # --- The computers that use it, in the OU ------------------------------------------------------------------------
 foreach ($h in $Lab.hosts.PSObject.Properties | Where-Object { $_.Value.use_laps -and $_.Value.domain -eq $MyDomain }) {
     $computer = $h.Value.hostname
-    Wait-Until "computer $computer in $MyDomain" -Minutes 40 { [bool](Get-ADComputer -Filter "Name -eq '$computer'") }
+    Wait-Until "computer $computer in $MyDomain" -Minutes $OtherMachineMinutes { [bool](Get-ADComputer -Filter "Name -eq '$computer'") }
     $object = Get-ADComputer -Identity $computer
     if ($object.DistinguishedName -like "*,$ouDn") { Write-Step "$computer is in $ouDn"; continue }
     Move-ADObject -Identity $object.DistinguishedName -TargetPath $ouDn
